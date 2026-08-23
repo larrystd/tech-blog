@@ -1,0 +1,53 @@
+name: Deploy website
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: infinity-life-code-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.0
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build static website
+        run: bun run build
+
+      - name: Checkout GitHub Pages repository
+        uses: actions/checkout@v4
+        with:
+          repository: larrystd/larrystd.github.io
+          token: ${{ secrets.PAGES_TOKEN }}
+          path: pages
+          fetch-depth: 0
+
+      - name: Update generated website
+        run: rsync -a --delete --exclude=.git out/ pages/
+
+      - name: Commit and push changes
+        working-directory: pages
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No website changes to publish."
+            exit 0
+          fi
+          git commit -m "Deploy Infinity Life & Code"
+          git push
